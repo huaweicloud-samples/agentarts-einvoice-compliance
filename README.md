@@ -119,12 +119,12 @@ The same AK/SK is used by Terraform, the `agentarts` CLI/SDK, and the applicatio
 
 | Area | Required permissions / examples |
 | --- | --- |
-| VPC / EIP / NAT | `vpc:vpcs:*`, `vpc:subnets:*`, `vpc:securityGroups:*`, `vpc:securityGroupRules:*`, `vpc:routeTables:*`, `eip:publicIps:*`, `nat:natGateways:*`, `nat:snatRules:*` |
-| ECS / IMS / EVS | `ecs:servers:*`, `ecs:serverInterfaces:*`, `ecs:keypairs:*`, `evs:volumes:*`, `ims:images:list` |
-| RDS | `rds:instances:*` (create/delete PostgreSQL instance and storage) |
+| VPC / EIP / NAT | `vpc:vpcs:*`, `vpc:subnets:*`, `vpc:securityGroups:*`, `vpc:securityGroupRules:*`, `vpc:routeTables:*`, `vpc:publicIps:*`, `vpc:bandwidths:*`, `nat:natGateways:*`, `nat:snatRules:*` |
+| ECS / IMS / EVS | `ecs:servers:*`, `ecs:serverInterfaces:*`, `ecs:serverKeypairs:*`, `evs:volumes:*`, `ims:images:list` |
+| RDS | `rds:instance:*` (create/delete PostgreSQL instance and storage) |
 | OBS | `obs:bucket:*`, `obs:object:*` (create/delete bucket, put/get/list/delete objects) |
-| SWR | `swr:namespace:*`, `swr:repo:*`, `swr:image:*` (create repository and push/pull the runtime image) |
-| AgentArts | `agentarts:gateway:*`, `agentarts:runtime:*`; runtime deployment also needs `AgentArtsCoreRunFullAccessPolicy` and SWR write access |
+| SWR | `swr:namespace:*`, `swr:repo:*`, `swr:repo:upload`, `swr:repo:download` (create repository and push/pull the runtime image) |
+| AgentArts | `agentarts:gateway:*`, `agentarts:runtime:*` (verify against the AgentArts docs — this action prefix is not present in the current IAM system-policy catalog); runtime deployment also needs `AgentArtsCoreRunFullAccessPolicy` and SWR write access |
 | IAM | `iam:agencies:createV5`, `iam:agencies:pass` for the AgentArts runtime execution agency |
 
 Notes:

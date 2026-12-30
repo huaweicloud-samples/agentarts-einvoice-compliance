@@ -117,12 +117,12 @@ Terraform、`agentarts` CLI/SDK 和应用中的 OBS 客户端共用同一组 AK/
 
 | 模块 | 所需权限 / 示例 |
 | --- | --- |
-| VPC / EIP / NAT | `vpc:vpcs:*`、`vpc:subnets:*`、`vpc:securityGroups:*`、`vpc:securityGroupRules:*`、`vpc:routeTables:*`、`eip:publicIps:*`、`nat:natGateways:*`、`nat:snatRules:*` |
-| ECS / IMS / EVS | `ecs:servers:*`、`ecs:serverInterfaces:*`、`ecs:keypairs:*`、`evs:volumes:*`、`ims:images:list` |
-| RDS | `rds:instances:*`（创建/删除 PostgreSQL 实例及存储） |
+| VPC / EIP / NAT | `vpc:vpcs:*`、`vpc:subnets:*`、`vpc:securityGroups:*`、`vpc:securityGroupRules:*`、`vpc:routeTables:*`、`vpc:publicIps:*`、`vpc:bandwidths:*`、`nat:natGateways:*`、`nat:snatRules:*` |
+| ECS / IMS / EVS | `ecs:servers:*`、`ecs:serverInterfaces:*`、`ecs:serverKeypairs:*`、`evs:volumes:*`、`ims:images:list` |
+| RDS | `rds:instance:*`（创建/删除 PostgreSQL 实例及存储） |
 | OBS | `obs:bucket:*`、`obs:object:*`（创建/删除桶，上传/读取/列举/删除对象） |
-| SWR | `swr:namespace:*`、`swr:repo:*`、`swr:image:*`（创建仓库并推送/拉取 Runtime 镜像） |
-| AgentArts | `agentarts:gateway:*`、`agentarts:runtime:*`；Runtime 部署还需要 `AgentArtsCoreRunFullAccessPolicy` 和 SWR 写权限 |
+| SWR | `swr:namespace:*`、`swr:repo:*`、`swr:repo:upload`、`swr:repo:download`（创建仓库并推送/拉取 Runtime 镜像） |
+| AgentArts | `agentarts:gateway:*`、`agentarts:runtime:*`（当前 IAM 系统策略目录中无此前缀，需以 AgentArts 实际发布的权限项为准）；Runtime 部署还需要 `AgentArtsCoreRunFullAccessPolicy` 和 SWR 写权限 |
 | IAM | `iam:agencies:createV5`、`iam:agencies:pass`（AgentArts Runtime 执行委托） |
 
 说明：
