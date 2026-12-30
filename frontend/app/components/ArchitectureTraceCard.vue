@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AuditEvent, InvoiceDetail, RuntimeInfo, WorkflowGraph } from '../types/invoice'
+import { locale, t } from '../i18n'
 
 const props = defineProps<{
   active: InvoiceDetail | null
@@ -49,70 +50,81 @@ const ocrIsOnline = computed(() => {
   return url.length > 0 && !url.includes('127.0.0.1') && !url.includes('localhost')
 })
 
-const archNodes = computed<ArchNode[]>(() => [
-  {
-    key: 'upload_and_archive',
-    label: 'Archive',
-    subtitle: obsIsOnline.value ? 'Huawei Cloud OBS' : 'Local storage/',
-    env: obsIsOnline.value ? 'online' : 'local',
-    envLabel: obsIsOnline.value ? '线上' : '本地',
-    detail: obsIsOnline.value
-      ? props.runtime?.obs_bucket || 'OBS Bucket'
-      : 'storage/uploads',
-    state: resolveNodeState('upload_and_archive'),
-  },
-  {
-    key: 'multimodal_ocr',
-    label: 'Multimodal OCR',
-    subtitle: props.runtime?.vision_model || 'Vision LLM',
-    env: ocrIsOnline.value ? 'online' : 'local',
-    envLabel: ocrIsOnline.value ? '线上' : '本地',
-    detail: ocrIsOnline.value ? 'ModelArts MaaS' : 'Local LLM',
-    state: resolveNodeState('multimodal_ocr'),
-  },
-  {
-    key: 'human_review',
-    label: 'Human Review',
-    subtitle: runtimeIsOnline.value ? 'AgentArts Runtime · LangGraph Interrupt' : 'LangGraph Interrupt',
-    env: runtimeIsOnline.value ? 'online' : 'local',
-    envLabel: runtimeIsOnline.value ? '线上' : '本地',
-    detail: runtimeIsOnline.value ? 'AgentArts Runtime' : 'HITL (< 0.85)',
-    state: resolveNodeState('human_review'),
-  },
-  {
-    key: 'validate_compliance',
-    label: 'Rule Validation',
-    subtitle: 'R01–R05 Engine',
-    env: runtimeIsOnline.value ? 'online' : 'local',
-    envLabel: runtimeIsOnline.value ? '线上' : '本地',
-    detail: props.active?.validation_result?.execution_env || (runtimeIsOnline.value ? 'AgentArts Runtime' : 'agent-runtime'),
-    state: resolveNodeState('validate_compliance'),
-  },
-  {
-    key: 'submit_to_tax',
-    label: 'Tax Submission',
-    subtitle: gatewayIsOnline.value ? 'AgentArts MCP Gateway' : (runtimeIsOnline.value ? 'Mock Tax (Cloud HTTPS)' : 'Direct Mock Tax'),
-    env: gatewayIsOnline.value || runtimeIsOnline.value ? 'online' : 'local',
-    envLabel: gatewayIsOnline.value || runtimeIsOnline.value ? '线上' : '本地',
-    detail: gatewayIsOnline.value
-      ? props.runtime?.region || 'Cloud Gateway'
-      : runtimeIsOnline.value
-        ? 'Cloud Mock Tax'
-        : '127.0.0.1:8005',
-    state: resolveNodeState('submit_to_tax'),
-  },
-  {
-    key: 'persist_audit',
-    label: 'Persist Audit',
-    subtitle: obsIsOnline.value ? 'Huawei Cloud OBS' : 'Local storage/',
-    env: obsIsOnline.value ? 'online' : 'local',
-    envLabel: obsIsOnline.value ? '线上' : '本地',
-    detail: obsIsOnline.value
-      ? props.runtime?.obs_bucket || 'OBS Bucket'
-      : 'storage/reports',
-    state: resolveNodeState('persist_audit'),
-  },
-])
+const archNodes = computed<ArchNode[]>(() => {
+  const envOnline = 'online' as const
+  const envLocal = 'local' as const
+  const envLabel = (online: boolean) => (online ? t('env.online') : t('env.local'))
+  return [
+    {
+      key: 'upload_and_archive',
+      label: t('node.archive'),
+      subtitle: obsIsOnline.value ? t('nodeSub.obs') : t('nodeSub.localStorage'),
+      env: obsIsOnline.value ? envOnline : envLocal,
+      envLabel: envLabel(obsIsOnline.value),
+      detail: obsIsOnline.value
+        ? props.runtime?.obs_bucket || t('nodeDetail.obsBucket')
+        : 'storage/uploads',
+      state: resolveNodeState('upload_and_archive'),
+    },
+    {
+      key: 'multimodal_ocr',
+      label: t('node.multimodal_ocr'),
+      subtitle: props.runtime?.vision_model || 'Vision LLM',
+      env: ocrIsOnline.value ? envOnline : envLocal,
+      envLabel: envLabel(ocrIsOnline.value),
+      detail: ocrIsOnline.value ? t('nodeSub.maas') : t('nodeSub.localLlm'),
+      state: resolveNodeState('multimodal_ocr'),
+    },
+    {
+      key: 'human_review',
+      label: t('node.human_review'),
+      subtitle: runtimeIsOnline.value ? t('nodeSub.runtimeHitl') : t('nodeSub.langgraphInterrupt'),
+      env: runtimeIsOnline.value ? envOnline : envLocal,
+      envLabel: envLabel(runtimeIsOnline.value),
+      detail: runtimeIsOnline.value ? t('nodeSub.agentRuntime') : t('nodeDetail.hitl'),
+      state: resolveNodeState('human_review'),
+    },
+    {
+      key: 'validate_compliance',
+      label: t('node.validate_compliance'),
+      subtitle: t('nodeSub.r01r05'),
+      env: runtimeIsOnline.value ? envOnline : envLocal,
+      envLabel: envLabel(runtimeIsOnline.value),
+      detail:
+        props.active?.validation_result?.execution_env ||
+        (runtimeIsOnline.value ? t('nodeSub.agentRuntime') : t('nodeSub.agentRuntimeLower')),
+      state: resolveNodeState('validate_compliance'),
+    },
+    {
+      key: 'submit_to_tax',
+      label: t('node.submit_to_tax'),
+      subtitle: gatewayIsOnline.value
+        ? t('nodeSub.mcpGateway')
+        : runtimeIsOnline.value
+          ? t('nodeSub.cloudMockTax')
+          : t('nodeSub.directMockTax'),
+      env: gatewayIsOnline.value || runtimeIsOnline.value ? envOnline : envLocal,
+      envLabel: envLabel(gatewayIsOnline.value || runtimeIsOnline.value),
+      detail: gatewayIsOnline.value
+        ? props.runtime?.region || t('nodeDetail.cloudGateway')
+        : runtimeIsOnline.value
+          ? t('nodeDetail.cloudMockTax')
+          : '127.0.0.1:8005',
+      state: resolveNodeState('submit_to_tax'),
+    },
+    {
+      key: 'persist_audit',
+      label: t('node.persist_audit'),
+      subtitle: obsIsOnline.value ? t('nodeSub.obs') : t('nodeSub.localStorage'),
+      env: obsIsOnline.value ? envOnline : envLocal,
+      envLabel: envLabel(obsIsOnline.value),
+      detail: obsIsOnline.value
+        ? props.runtime?.obs_bucket || t('nodeDetail.obsBucket')
+        : 'storage/reports',
+      state: resolveNodeState('persist_audit'),
+    },
+  ]
+})
 
 const onlineNodeCount = computed(() => archNodes.value.filter((n) => n.env === 'online').length)
 const localNodeCount = computed(() => archNodes.value.filter((n) => n.env === 'local').length)
@@ -188,7 +200,9 @@ function eventStatusBadge(status: string) {
 function formatTime(iso: string) {
   if (!iso) return ''
   try {
-    return new Date(iso).toLocaleTimeString('zh-CN', { hour12: false })
+    return new Date(iso).toLocaleTimeString(locale.value === 'zh' ? 'zh-CN' : 'en-US', {
+      hour12: false,
+    })
   } catch {
     return ''
   }
@@ -206,12 +220,12 @@ function formatTime(iso: string) {
         ></span>
         <div>
           <h2 class="text-sm font-semibold text-slate-900">
-            Agent 架构与实时请求链路
+            {{ t('arch.title') }}
           </h2>
           <p class="text-[11px] text-slate-500">
             LangGraph StateGraph · {{ graph?.checkpointer || 'AsyncPostgresSaver' }} ·
-            {{ dbIsOnline ? 'RDS (线上)' : 'PostgreSQL (本地)' }}
-            <span v-if="runtime?.region"> · Region: {{ runtime.region }}</span>
+            {{ dbIsOnline ? t('arch.rdsOnline') : t('arch.pgLocal') }}
+            <span v-if="runtime?.region"> · {{ t('arch.region') }}: {{ runtime.region }}</span>
           </p>
         </div>
       </div>
@@ -220,17 +234,17 @@ function formatTime(iso: string) {
       <div class="flex flex-wrap items-center gap-2 text-[11px]">
         <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
           <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
-          本地 (Local) · {{ localNodeCount }}
+          {{ t('arch.legendLocal') }} · {{ localNodeCount }}
         </span>
         <span class="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 font-medium text-sky-800">
           <span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span>
-          线上 (Cloud / AgentArts) · {{ onlineNodeCount }}
+          {{ t('arch.legendOnline') }} · {{ onlineNodeCount }}
         </span>
         <span
           v-if="running"
           class="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 font-semibold text-indigo-700"
         >
-          执行中…
+          {{ t('arch.running') }}
         </span>
       </div>
     </div>
@@ -326,7 +340,7 @@ function formatTime(iso: string) {
           ></span>
           <span class="shrink-0 font-semibold text-slate-900">{{ humanReviewNode.label }}</span>
           <span class="font-mono text-[10px]">multimodal_ocr → human_review</span>
-          <span class="text-slate-500">· confidence &lt; 0.85 · <code class="font-mono">interrupt()</code> 暂停，人工确认后 <code class="font-mono">Command(resume)</code> 恢复</span>
+          <span class="text-slate-500">· {{ t('arch.humanBranch') }}</span>
           <span
             class="ml-auto shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
             :class="envBadgeClass(humanReviewNode.env)"
@@ -344,7 +358,7 @@ function formatTime(iso: string) {
         >
           <span class="shrink-0 font-mono text-[10px] text-slate-400">↳ conditional</span>
           <span class="font-mono">validate_compliance → persist_audit</span>
-          <span class="text-slate-500">· passed_compliance = false (blocked，跳过 Tax Submission)</span>
+          <span class="text-slate-500">· {{ t('arch.blockedBranch') }}</span>
         </div>
       </div>
 
@@ -365,18 +379,18 @@ function formatTime(iso: string) {
     <div class="mt-4 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
       <div class="mb-2 flex items-center justify-between">
         <h3 class="text-xs font-semibold text-slate-700">
-          实时请求链路
+          {{ t('arch.traceTitle') }}
           <span v-if="active" class="ml-1 font-mono font-normal text-slate-500">
             ({{ active.id }})
           </span>
         </h3>
         <span class="text-[10px] text-slate-400">
-          {{ traceEvents.length }} 条记录
+          {{ t('arch.traceCount', { count: traceEvents.length }) }}
         </span>
       </div>
 
       <div v-if="traceEvents.length === 0" class="py-3 text-center text-xs text-slate-400">
-        {{ running ? '正在建立 SSE 请求链路…' : '暂无请求链路，上传发票或点击上方示例即可实时追踪。' }}
+        {{ running ? t('arch.traceEmptyRunning') : t('arch.traceEmptyIdle') }}
       </div>
 
       <ol v-else class="space-y-1.5">

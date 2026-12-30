@@ -18,9 +18,9 @@
   | R03 | Amount Reconciliation | 校验 `subtotal + tax_amount == total_amount`，输出差额与修复建议 |
   | R04 | Tax Rate Sanity Check | 校验有效税率是否落在 0%–25% 合理区间 |
   | R05 | Duplicate Invoice Detection | 与已提交发票号比对，拦截重复提交 |
-- **非对话框合规工作台**：原图/PDF 预览、样例一键演示、流水线实时进度、OCR 置信度徽章、违规差额与修复建议、人工确认/字段编辑后重新校验、UIN 回执卡片与审计事件时间线。
+- **非对话框合规工作台**：原图/PDF 预览、样例一键演示、流水线实时进度、OCR 置信度徽章、违规差额与修复建议、人工确认/字段编辑后重新校验、UIN 回执卡片与审计事件时间线。界面支持中英文切换（English / 简体中文），健康/状态按需加载（不持续轮询健康接口）。
 - **审计与存储**：原件与合规报告 JSON 归档至本地 `storage/`，配置 OBS 后自动同步至私有 OBS 桶；全程记录 `AuditEvent` 审计轨迹。
-- **按需云部署**：Terraform 默认 `region = "cn-southwest-2"`、`enable_rds = true`，按需创建 VPC/子网/安全组、私有 OBS 桶、ECS（cloud-init 部署 `mock-tax :8005`，并由 Nginx + certbot 提供 HTTPS）、RDS PostgreSQL，以及供 AgentArts Runtime 出网使用的 NAT 网关。脚本会注册 AgentArts MCP 网关/OpenAPI Target 与 VPC 入网网关；AgentArts Runtime 本身通过 AgentArts SDK CLI 部署。
+- **按需云部署**：Terraform 默认 `region = "cn-southwest-2"`、`enable_rds = true`，按需创建 VPC/子网/安全组、私有 OBS 桶、ECS（cloud-init 部署 `mock-tax :8005`，并由 Nginx + certbot 提供 HTTPS）、RDS PostgreSQL，以及供 AgentArts Runtime 出网使用的 NAT 网关。脚本会注册 AgentArts MCP 网关/OpenAPI Target，并由 `deploy.sh` 通过 AgentArts SDK 一并构建、部署 Runtime；Runtime 经 VPC 内网访问 RDS（不创建 VPC 入网网关）。
 
 ## 架构与工作流
 
@@ -105,9 +105,9 @@ uv run pytest
 | 视觉模型  | `VISION_MODEL_MAX_TOKENS` / `OCR_CONFIDENCE_THRESHOLD`                   | `32768` / `0.85`                                                        |
 | 存储      | `STORAGE_DIR`                                                            | `storage`（本地兜底目录）                                               |
 | 存储      | `OBS_ENDPOINT` / `OBS_BUCKET` / `OBS_AK` / `OBS_SK`                      | 均配置后启用 OBS 同步                                                   |
-| AgentArts | `AGENTARTS_REGION` / `AGENTARTS_GATEWAY_NAME` / `AGENTARTS_GATEWAY_URL` / `AGENTARTS_INGRESS_NAME` | `cn-southwest-2` / `aa-einvoice-gateway` / `aa-einvoice-ingress`                                |
+| AgentArts | `AGENTARTS_REGION` / `AGENTARTS_GATEWAY_NAME` / `AGENTARTS_GATEWAY_URL` | `cn-southwest-2` / `aa-einvoice-gateway` / （空）                                                |
 | Runtime   | `AGENTARTS_RUNTIME_BASE_URL` / `AGENTARTS_RUNTIME_NAME` / `AGENTARTS_RUNTIME_API_KEY` | AgentArts Runtime 访问网关 / `aa-einvoice-compliance` / 本地代理使用的 API Key                    |
-| 税局      | `TAX_GATEWAY_MODE`                                                       | `direct`（直连 `MOCK_TAX_URL`）或 `gateway`（经 AgentArts MCP Gateway） |
+| 税局      | `TAX_GATEWAY_MODE`                                                       | `direct`（直连 `MOCK_TAX_URL`）或 `gateway`（经 AgentArts MCP Gateway）；本地默认 `direct`，云端 Runtime 由 `deploy.sh` 注入为 `gateway` |
 | 税局      | `MOCK_TAX_URL`                                                           | `http://127.0.0.1:8005`                                                 |
 | IAM       | `HW_ACCESS_KEY` / `HW_SECRET_KEY` / `HW_REGION_NAME`                     | 与 Terraform provider 一致；同时兼容 `HUAWEICLOUD_SDK_AK` / `SK` / `REGION` |
 
@@ -142,15 +142,18 @@ export HUAWEICLOUD_SDK_AK="your-ak"
 export HUAWEICLOUD_SDK_SK="your-sk"
 export HUAWEICLOUD_SDK_REGION="cn-southwest-2"
 
-# 部署 VPC/OBS/ECS mock-tax/RDS + NAT，并注册 AgentArts MCP Gateway Target 与 VPC 入网网关
+# 部署 VPC/OBS/ECS mock-tax/RDS + NAT，注册 AgentArts MCP Gateway Target，
+# 并构建/推送镜像、创建 AgentArts Runtime（deploy.sh 末步自动执行）
 ./scripts/deploy.sh
 ./scripts/start_cloud_frontend.sh   # 本地前端连接云端 Runtime（API Key）
 
 # 输出写入 .env.cloud（OBS、MOCK_TAX_URL、RDS_HOST 等）
 
-# 逆序清理：先删除 AgentArts Runtime（含全部版本）/网关目标/网关/VPC 入网网关，再销毁 Terraform 资源（含 NAT）
+# 逆序清理：先删除 AgentArts Runtime/网关/网关目标，再销毁 Terraform 资源（含 NAT），最后删除本地残留文件（.env.cloud、.agentarts_config.yaml、terraform state/logs）
 ./scripts/destroy.sh
 ```
+
+`destroy.sh` 同时会删除部署在项目目录里留下的本地文件：`.env.cloud`、`.agentarts_config.yaml`（含密钥）、Terraform state 文件，以及 `logs/terraform-*`（init/plan/apply/destroy 日志与保存的 plan）。如需更彻底清理，可传 `CLEAN_LOGS=1`（整个 `logs/`）、`CLEAN_STORAGE=1`（本地 `storage/` 数据）、`CLEAN_FRONTEND_DIST=1`（`frontend/dist/`）。
 
 Terraform 变量（`infra/terraform/variables.tf` / `terraform.tfvars.example`）：
 
@@ -159,7 +162,7 @@ Terraform 变量（`infra/terraform/variables.tf` / `terraform.tfvars.example`�
 - `ecs_flavor_id`（默认 `s6.medium.2`）、`ecs_image_name`（默认 `Ubuntu 22.04 server 64bit`）
 - `mock_tax_source_b64`（由 `deploy.sh` 自动注入）
 
-`deploy.sh` 会将 Terraform 输出的 VPC/子网 ID 传给 `scripts/setup_agentarts.py`，创建名为 `aa-einvoice-ingress` 的 AgentArts 入网网关（VPC 入站网络，同时开启公网访问，便于本地调试和 VPC 内访问）并绑定到该子网；创建后可在 VPC 内通过其私网域名访问 AgentArts Runtime。调用账号需具备 `agentarts::createCoreIngress`、`agentarts::listCoreIngresses` 等权限。
+`scripts/setup_agentarts.py` 只注册 AgentArts MCP 网关 / Mock Tax OpenAPI Target，**不再创建 AgentArts VPC 入网网关**。Runtime 通过自身的 `network_config`（与 RDS 同一 VPC/子网/安全组）加上 RDS 安全组放行 VPC 网段 tcp/5432 的规则（`infra/terraform/main.tf` 的 `allow_pg_vpc`），经 VPC 内网直连 RDS。VPC 入网网关只用于让 VPC 内其他服务访问 Runtime（入站方向），本 Demo 不需要。
 
 Mock Tax ECS 通过 Nginx + certbot 暴露为 `https://<公网IP>`（开放 80/443 端口）。使用 Let's Encrypt 的短有效期 IP 地址证书（Certbot >= 5.4，每天自动续期），因此不需要域名和 ICP 备案。这是因为 AgentArts OpenAPI Target 要求 `servers` 只能是一个静态 HTTPS URL；`setup_agentarts.py` 同时会把 FastAPI 的 OpenAPI 3.1 输出降级为 3.0.3，并为每个 operation 生成简短唯一的 `operationId`。
 
@@ -167,26 +170,50 @@ Mock Tax ECS 通过 Nginx + certbot 暴露为 `https://<公网IP>`（开放 80/4
 
 Terraform 同时创建 Runtime 的出网链路：EIP + NAT 网关 + SNAT 规则 + 默认路由（`0.0.0.0/0 -> NAT`），使 VPC 内的 AgentArts Runtime 可以访问 ModelArts MaaS 和 Mock Tax HTTPS 地址。
 
-Runtime 通过 AgentArts SDK CLI 单独部署。`.agentarts_config.yaml` 因包含密钥而加入 `.gitignore`，关键配置为：
+`./scripts/deploy.sh` 现在会把 Runtime 部署作为**最后一步自动完成**（无需再手动 `agentarts launch`）：
 
-- `platform: linux/arm64`、`arch: arm64`
+1. `scripts/gen_agentarts_config.py` 依据**当前** `terraform output` + `.env.cloud` + `.env` 重新生成 `.agentarts_config.yaml`（VPC/子网/安全组、RDS、OBS、Mock Tax 全部取最新，避免指向旧资源）。该文件含密钥（DB 密码、API Key），已加入 `.gitignore`。
+2. `agentarts launch` 构建 Runtime 镜像、推送到 SWR，并创建/更新 `aa-einvoice-compliance` Runtime。
+
+关键配置：
+
 - `invoke_config.port: 8080`、`url_match_type: PREFIX_MATCH`
-- `network_config: VPC`（与 Terraform 使用同一 VPC/子网/安全组）
-- `identity_configuration: API_KEY`
-- 环境变量来自 `.env`（`POSTGRES_*`、`OBS_*`、`VISION_MODEL_*`、`MOCK_TAX_URL=https://<EIP>`）
+- `network_config: VPC`（与 Terraform 使用同一 VPC/子网/安全组）——这是 Runtime 走内网访问 RDS 的关键；`POSTGRES_HOST` = `terraform output rds_host`，`POSTGRES_DB` = `einvoice`（`deploy.sh` 会创建该库并归属 `root`，因为 RDS 默认 `postgres` 库属 `rdsAdmin`，PG15 下无法在其 `public` schema 建表），RDS 安全组放行 VPC 网段的 tcp/5432
+- `identity_configuration: API_KEY`（key = `.env` 的 `AGENTARTS_RUNTIME_API_KEY`）
+- 环境变量来自 `.env`（`POSTGRES_*`、`OBS_*`、`VISION_MODEL_*`、`MOCK_TAX_URL=https://<EIP>`），并自动注入 `TAX_GATEWAY_MODE=gateway`、`AGENTARTS_GATEWAY_URL`、`AGENTARTS_MCP_PROTOCOL_VERSION=2025-03-26`
+
+Runtime 部署相关开关（传给 `deploy.sh` 的环境变量）：
+
+- `DEPLOY_RUNTIME=0` —— 跳过 Runtime 部署（只建基础设施 + 网关）。
+- `RUNTIME_ARCH=x86_64|arm64` —— 镜像目标架构，默认取构建机架构（原生编译，快、无需 QEMU）；后端两种都支持。
+- `RUNTIME_SKIP_BUILD=1` —— 复用 `runtime.artifact_source.url` 已指向的镜像（需先设置），不重新构建。
+
+手动等价命令（如需手工改配置）：
 
 ```bash
 source .env
-export HUAWEICLOUD_SDK_AK=...
-export HUAWEICLOUD_SDK_SK=...
-export DOCKER_DEFAULT_PLATFORM=linux/arm64
-export BUILDKIT_USE_OCI_MEDIA_TYPES=0   # Docker 27+ + SWR 基础版
-uv run agentarts launch --description "e-Invoice Compliance Pipeline runtime"
+export HUAWEICLOUD_SDK_AK=... HUAWEICLOUD_SDK_SK=...
+python scripts/gen_agentarts_config.py          # 依据当前基础设施重新生成配置
+export DOCKER_DEFAULT_PLATFORM=linux/amd64      # 与 RUNTIME_ARCH 对应
+export BUILDKIT_USE_OCI_MEDIA_TYPES=0           # Docker 27+ + SWR 基础版
+uv run agentarts launch --agent aa-einvoice-compliance --description "e-Invoice Compliance Pipeline runtime"
 ```
 
-该命令会构建/推送 ARM64 镜像到 SWR，并创建/更新 `aa-einvoice-compliance` Runtime。可通过 `agentarts invoke ... --bearer-token <API_KEY>` 进行验证。
+可用 `agentarts invoke ... --bearer-token <API_KEY>` 验证，或 `curl -s $AGENTARTS_RUNTIME_BASE_URL/runtimes/aa-einvoice-compliance/invocations/api/health -H "Authorization: Bearer $AGENTARTS_RUNTIME_API_KEY"`。
 
-> 注意：如果 `runtime.artifact_source.url` 非空，`agentarts launch` 会复用该镜像并跳过重新构建。应用代码更新后需要重新构建时，请先把该字段置为 `null`。
+> 注意：如果 `runtime.artifact_source.url` 非空，`agentarts launch` 会复用该镜像并跳过重新构建。`scripts/gen_agentarts_config.py` 每次写入 `null`，因此每次 `deploy.sh` 都会用当前源码重新构建。
+
+> 部署了新的 Runtime **版本**后，记得重启一次 `./scripts/start_cloud_frontend.sh`，让本地代理用新会话绑定到新版本。旧代理会话可能仍停留在上一个 Runtime 版本（例如从 `direct` 切到 `gateway` 后仍显示旧行为），表现为 `channel` 异常（如仍是 `direct-http`）。
+
+### 调用网关 Target（IAM 鉴权）
+
+MCP 网关以 `authorizer_type=iam` 创建。`scripts/gen_agentarts_config.py` 会向 Runtime 注入 `TAX_GATEWAY_MODE=gateway`、自动发现的 `AGENTARTS_GATEWAY_URL`（网关 MCP 入口 `https://<gw>-defaultgw-…/mcp`）以及 `AGENTARTS_MCP_PROTOCOL_VERSION=2025-03-26`，所以报税默认就经网关 Target 提交（设 `CLOUD_TAX_GATEWAY_MODE=direct` 可回退直连）。凭证用 IAM `HW_ACCESS_KEY`/`HW_SECRET_KEY`（Runtime 内会回退用 `OBS_AK`/`OBS_SK`）。
+
+`app/services/tax_client.py` 遵循 AgentArts 网关真实的 MCP 调用契约：
+
+- 用 **V11-HMAC-SHA256** 签名（`agentarts.sdk.utils.signer_v11`），签名覆盖 `host` 与 `x-sdk-content-sha256: UNSIGNED-PAYLOAD` 头（旧的 V4 `SDK-HMAC-SHA256` 会被网关以 `401 Authentication failed` 拒绝）。
+- `initialize` 握手（协议 `2025-03-26`）拿 `mcp-session-id` → `tools/list` 发现带 target 前缀的工具 `<gateway-target>_submitEinvoice` → `tools/call`，`arguments={"body": <payload>}`。
+- 审计事件/回执的 `channel` 会记为 `agentarts-mcp-gateway`，据此可确认确实经过网关 Target。
 
 ## 云部署费用预估
 

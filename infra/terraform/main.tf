@@ -152,10 +152,6 @@ resource "huaweicloud_compute_eip_associate" "mock_tax" {
 }
 
 # 5. NAT gateway for AgentArts Runtime VPC egress (model API / Mock Tax)
-data "huaweicloud_vpc_route_table" "default" {
-  vpc_id = huaweicloud_vpc.main.id
-}
-
 resource "huaweicloud_vpc_eip" "nat" {
   publicip {
     type = "5_bgp"
@@ -181,12 +177,34 @@ resource "huaweicloud_nat_snat_rule" "main" {
   subnet_id      = huaweicloud_vpc_subnet.main.id
 }
 
-resource "huaweicloud_vpc_route" "nat" {
-  vpc_id         = huaweicloud_vpc.main.id
-  route_table_id = data.huaweicloud_vpc_route_table.default.id
-  type           = "nat"
-  destination    = "0.0.0.0/0"
-  nexthop        = huaweicloud_nat_gateway.main.id
+# Huawei Cloud automatically adds the default route (0.0.0.0/0 -> NAT gateway) to
+# the VPC's default route table as part of NAT gateway provisioning. Declaring an
+# explicit huaweicloud_vpc_route for the same destination therefore fails with
+# VPC.2812 "The destination of route to add is exist already". Instead we only
+# check the existing route table (skip creating the route when it is already
+# present) and assert that egress routing is actually in place.
+data "huaweicloud_vpc_route_table" "default" {
+  vpc_id = huaweicloud_vpc.main.id
+
+  depends_on = [huaweicloud_nat_gateway.main]
+}
+
+locals {
+  nat_default_routes = [
+    for r in data.huaweicloud_vpc_route_table.default.route : r
+    if r.destination == "0.0.0.0/0"
+  ]
+}
+
+resource "terraform_data" "nat_route_check" {
+  input = huaweicloud_nat_gateway.main.id
+
+  lifecycle {
+    precondition {
+      condition     = length(local.nat_default_routes) > 0
+      error_message = "Default route 0.0.0.0/0 for the NAT gateway was not found; VPC egress may be broken."
+    }
+  }
 }
 
 # 4. Pay-per-use RDS PostgreSQL (enabled by default: enable_rds = true)

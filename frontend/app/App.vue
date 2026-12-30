@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ArchitectureTraceCard from './components/ArchitectureTraceCard.vue'
+import { t, toggleLocale } from './i18n'
 import type {
   AuditEvent,
   InvoiceDetail,
@@ -29,7 +30,6 @@ const runtime = ref<RuntimeInfo | null>(null)
 const workflowGraph = ref<WorkflowGraph | null>(null)
 const traceEvents = ref<AuditEvent[]>([])
 let liveEventSeq = 0
-let runtimeTimer: number | undefined
 
 function appendLiveEvent(
   step: string,
@@ -116,11 +116,11 @@ function confirmCurrentSubOrSubmit() {
 }
 
 const STAGES = [
-  { key: 'upload_and_archive', label: 'Archive' },
-  { key: 'multimodal_ocr', label: 'Multimodal OCR' },
-  { key: 'human_review', label: 'Human Review' },
-  { key: 'validate_compliance', label: 'Rule Validation' },
-  { key: 'submit_to_tax', label: 'Tax UIN' },
+  { key: 'upload_and_archive' },
+  { key: 'multimodal_ocr' },
+  { key: 'human_review' },
+  { key: 'validate_compliance' },
+  { key: 'submit_to_tax' },
 ]
 
 const COUNTRY_LABELS: Record<string, string> = {
@@ -171,54 +171,54 @@ const visibleFields = computed<
   Array<{ key: string; label: string; required?: boolean; hint?: string }>
 >(() => {
   const common: Array<{ key: string; label: string; required?: boolean; hint?: string }> = [
-    { key: 'country', label: 'Country', required: true },
-    { key: 'invoice_number', label: 'Invoice Number', required: true },
-    { key: 'issue_date', label: 'Issue Date', required: true },
-    { key: 'supplier_name', label: 'Supplier Name', required: true },
+    { key: 'country', label: t('field.country'), required: true },
+    { key: 'invoice_number', label: t('field.invoiceNumber'), required: true },
+    { key: 'issue_date', label: t('field.issueDate'), required: true },
+    { key: 'supplier_name', label: t('field.supplierName'), required: true },
   ]
   if (activeCountry.value === 'VN') {
     common.push(
-      { key: 'supplier_tin', label: 'Supplier MST (Mã số thuế)', required: true },
-      { key: 'invoice_template', label: 'Form Symbol (Mẫu số)', required: false, hint: 'Mandatory for standard VN e-invoices' },
-      { key: 'invoice_symbol', label: 'Invoice Symbol (Ký hiệu)', required: false, hint: 'Mandatory for standard VN e-invoices' },
-      { key: 'tax_authority_code', label: 'Tax Authority Code', required: false, hint: 'Only required if invoice needs GDT authentication code' }
+      { key: 'supplier_tin', label: t('field.supplierMstVn'), required: true },
+      { key: 'invoice_template', label: t('field.templateVn'), required: false, hint: t('hint.templateVn') },
+      { key: 'invoice_symbol', label: t('field.symbolVn'), required: false, hint: t('hint.symbolVn') },
+      { key: 'tax_authority_code', label: t('field.taxAuthorityCode'), required: false, hint: t('hint.taxAuthorityCode') }
     )
   } else if (activeCountry.value === 'SG') {
     common.push(
-      { key: 'supplier_tin', label: 'Supplier UEN', required: true },
-      { key: 'gst_no', label: 'GST Reg No. (GSTN)', required: false, hint: 'Required only if GST-registered' },
-      { key: 'peppol_id', label: 'Peppol ID (0195:SGUEN)', required: false, hint: 'Required for InvoiceNow network routing' }
+      { key: 'supplier_tin', label: t('field.supplierUen'), required: true },
+      { key: 'gst_no', label: t('field.gstNoSg'), required: false, hint: t('hint.gstNoSg') },
+      { key: 'peppol_id', label: t('field.peppolId'), required: false, hint: t('hint.peppolId') }
     )
   } else {
     common.push(
-      { key: 'supplier_tin', label: 'Supplier TIN', required: true },
-      { key: 'gst_no', label: 'SST Reg No.', required: false, hint: 'Required only if SST-registered' },
-      { key: 'msic_code', label: 'MSIC Code', required: false, hint: 'Mandatory for MyInvois API submission' }
+      { key: 'supplier_tin', label: t('field.supplierTinMy'), required: true },
+      { key: 'gst_no', label: t('field.sstNo'), required: false, hint: t('hint.sstNo') },
+      { key: 'msic_code', label: t('field.msic'), required: false, hint: t('hint.msic') }
     )
   }
   return [
     ...common,
-    { key: 'buyer_name', label: 'Buyer Name', required: true },
+    { key: 'buyer_name', label: t('field.buyerName'), required: true },
     {
       key: 'buyer_tin',
       label:
         activeCountry.value === 'VN'
-          ? 'Buyer MST'
+          ? t('field.buyerMst')
           : activeCountry.value === 'SG'
-            ? 'Buyer UEN'
-            : 'Buyer TIN',
+            ? t('field.buyerUen')
+            : t('field.buyerTin'),
       required: false,
       hint:
         activeCountry.value === 'VN'
-          ? 'Required for B2B buyers; optional for retail/B2C'
+          ? t('hint.buyerTinVn')
           : activeCountry.value === 'SG'
-            ? 'B2C buyers without UEN may use NA'
-            : 'B2C buyers may use default EI00000000010',
+            ? t('hint.buyerTinSg')
+            : t('hint.buyerTinMy'),
     },
-    { key: 'currency', label: 'Currency', required: true },
-    { key: 'subtotal', label: 'Subtotal', required: true },
-    { key: 'tax_amount', label: 'Tax Amount', required: true },
-    { key: 'total_amount', label: 'Total Amount', required: true },
+    { key: 'currency', label: t('field.currency'), required: true },
+    { key: 'subtotal', label: t('field.subtotal'), required: true },
+    { key: 'tax_amount', label: t('field.taxAmount'), required: true },
+    { key: 'total_amount', label: t('field.totalAmount'), required: true },
   ]
 })
 
@@ -240,7 +240,7 @@ async function loadInitial() {
     if (sRes.ok) samples.value = await sRes.json()
     if (iRes.ok) invoices.value = await iRes.json()
   } catch (e: any) {
-    errorBanner.value = `Failed to connect to backend API: ${e?.message || e}`
+    errorBanner.value = t('error.connect', { msg: e?.message || e })
   }
 }
 
@@ -259,13 +259,8 @@ async function selectInvoice(id: string) {
   }
 }
 
-const STAGE_MESSAGES: Record<string, string> = {
-  upload_and_archive: 'Uploading & archiving invoice document...',
-  multimodal_ocr: 'Extracting structured fields with multimodal vision LLM...',
-  human_review: 'Paused: waiting for human confirmation of low-confidence fields.',
-  validate_compliance: 'Running R01–R05 compliance rules in Agent Runtime...',
-  submit_to_tax: 'Submitting compliant invoice to tax authority...',
-  persist_audit: 'Saving compliance report & audit trail...',
+function stageMessage(key: string): string {
+  return t(`stageMsg.${key}`)
 }
 
 const NEXT_STAGE: Record<string, string> = {
@@ -283,7 +278,7 @@ async function uploadAndRun(formData: FormData) {
   confirmedSubIndices.value = []
   editedSubInvoices.value = {}
   selectedSubIndex.value = 0
-  statusMessage.value = STAGE_MESSAGES.upload_and_archive
+  statusMessage.value = stageMessage('upload_and_archive')
   lowConfFields.value = []
   traceEvents.value = []
   void fetchRuntime()
@@ -291,7 +286,7 @@ async function uploadAndRun(formData: FormData) {
     const res = await fetch('/api/invoices/upload', { method: 'POST', body: formData })
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }))
-      throw new Error(err.detail || 'Upload failed')
+      throw new Error(err.detail || t('error.upload'))
     }
     const created: InvoiceDetail = await res.json()
     active.value = created
@@ -307,7 +302,7 @@ async function uploadAndRun(formData: FormData) {
 async function consumeSse(url: string, init: RequestInit) {
   const res = await fetch(url, init)
   if (!res.ok || !res.body) {
-    throw new Error(`Stream request failed: ${res.status} ${res.statusText}`)
+    throw new Error(t('error.stream', { status: res.status, text: res.statusText }))
   }
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -336,24 +331,24 @@ async function consumeSse(url: string, init: RequestInit) {
         appendLiveEvent(
           audit?.step || payload.node,
           audit?.status || 'ok',
-          audit?.summary || `Completed step ${payload.node}`,
+          audit?.summary || t('stageMsg.completedStep', { node: payload.node }),
           audit?.actor || 'workflow',
           audit?.payload
         )
         const nextNode = NEXT_STAGE[payload.node]
         if (nextNode) {
           currentNode.value = nextNode
-          statusMessage.value = STAGE_MESSAGES[nextNode] || `Running ${nextNode}...`
+          statusMessage.value = stageMessage(nextNode)
         } else {
           currentNode.value = payload.node
-          statusMessage.value = STAGE_MESSAGES[payload.node] || `Running ${payload.node}...`
+          statusMessage.value = stageMessage(payload.node)
         }
       } else if (event === 'interrupt') {
         if (!completedNodes.value.includes('multimodal_ocr')) {
           completedNodes.value.push('multimodal_ocr')
         }
         currentNode.value = 'human_review'
-        statusMessage.value = STAGE_MESSAGES.human_review
+        statusMessage.value = stageMessage('human_review')
         const intr = payload.interrupt?.[0]
         if (intr) {
           lowConfFields.value = intr.low_confidence_fields || []
@@ -363,7 +358,9 @@ async function consumeSse(url: string, init: RequestInit) {
         appendLiveEvent(
           'human_review',
           'paused',
-          `Waiting for human confirmation (low confidence: ${(lowConfFields.value || []).join(', ') || 'n/a'})`,
+          t('review.pausedSummary', {
+            fields: (lowConfFields.value || []).join(', ') || 'n/a',
+          }),
           'human'
         )
       } else if (event === 'done') {
@@ -380,7 +377,7 @@ async function consumeSse(url: string, init: RequestInit) {
           selectedSubIndex.value = 0
         }
       } else if (event === 'error') {
-        errorBanner.value = payload.message || 'Workflow execution error'
+        errorBanner.value = payload.message || t('error.workflow')
         statusMessage.value = ''
       }
     }
@@ -407,7 +404,7 @@ function revalidateCurrentSubOrSubmit() {
   reviewFields.value = { ...firstFields }
   reviewNote.value =
     reviewNote.value ||
-    `Re-validated all ${detectedInvoices.value.length} invoices in document`
+    t('note.revalidatedAll', { count: detectedInvoices.value.length })
   revalidateBlocked()
 }
 
@@ -415,7 +412,7 @@ async function revalidateBlocked() {
   if (!active.value) return
   running.value = true
   errorBanner.value = ''
-  statusMessage.value = 'Re-validating edited invoice fields...'
+  statusMessage.value = t('stageMsg.revalidating')
   try {
     const res = await fetch(`/api/invoices/${active.value.id}/revalidate`, {
       method: 'POST',
@@ -427,7 +424,7 @@ async function revalidateBlocked() {
     })
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: res.statusText }))
-      throw new Error(err.detail || 'Re-validation failed')
+      throw new Error(err.detail || t('error.revalidate'))
     }
     const updated: InvoiceDetail = await res.json()
     active.value = updated
@@ -505,15 +502,18 @@ function statusBadge(status: string) {
   return map[status] || 'bg-slate-100 text-slate-700 border-slate-200'
 }
 
+function statusLabel(status: string): string {
+  const key = `status.${status}`
+  const value = t(key)
+  return value === key ? status.replace('_', ' ') : value
+}
+
 onMounted(() => {
+  // One-shot load. Health/status is no longer polled continuously; it refreshes
+  // only on mount and when an upload/run starts.
   void loadInitial()
   void fetchRuntime()
   void fetchWorkflowGraph()
-  runtimeTimer = window.setInterval(fetchRuntime, 15000)
-})
-
-onUnmounted(() => {
-  if (runtimeTimer) window.clearInterval(runtimeTimer)
 })
 </script>
 
@@ -524,16 +524,24 @@ onUnmounted(() => {
       <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
         <div>
           <h1 class="text-lg font-semibold tracking-tight text-slate-900">
-            e-Invoice Compliance Workbench
+            {{ t('app.title') }}
           </h1>
           <p class="text-xs text-slate-500">
-            LangGraph Fixed Workflow · Multimodal LLM OCR · Agent Runtime Validation &amp; MCP Gateway
+            {{ t('app.subtitle') }}
           </p>
         </div>
         <div class="flex items-center gap-3 text-xs text-slate-500">
           <span class="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
-            MyInvois / InvoiceNow Demo
+            {{ t('app.badge') }}
           </span>
+          <button
+            type="button"
+            class="rounded-full border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50"
+            title="Switch language / 切换语言"
+            @click="toggleLocale"
+          >
+            {{ t('lang.toggle') }}
+          </button>
         </div>
       </div>
     </header>
@@ -555,11 +563,11 @@ onUnmounted(() => {
           @dragleave.prevent="isDragging = false"
           @drop.prevent="handleDrop"
         >
-          <p class="text-sm font-medium text-slate-800">Drop invoice PDF / PNG / JPG</p>
-          <p class="mt-1 text-xs text-slate-500">Max 20 MB · Extracted via Multimodal LLM</p>
+          <p class="text-sm font-medium text-slate-800">{{ t('upload.drop') }}</p>
+          <p class="mt-1 text-xs text-slate-500">{{ t('upload.hint') }}</p>
           <div class="mt-4 flex items-center gap-2">
             <label class="cursor-pointer rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800">
-              Select File
+              {{ t('upload.select') }}
               <input type="file" class="hidden" accept=".pdf,image/*" @change="handleFileInput" />
             </label>
             <button
@@ -568,7 +576,7 @@ onUnmounted(() => {
               class="rounded-lg border border-indigo-300 bg-white px-4 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
               @click="exampleSample && runSample(exampleSample.id)"
             >
-              Use Sample
+              {{ t('upload.useSample') }}
             </button>
           </div>
         </div>
@@ -601,7 +609,7 @@ onUnmounted(() => {
               class="rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase"
               :class="statusBadge(active.status)"
             >
-              {{ active.status.replace('_', ' ') }}
+              {{ statusLabel(active.status) }}
             </span>
           </div>
           <span class="text-xs text-slate-400">ID: {{ active.id }}</span>
@@ -613,7 +621,7 @@ onUnmounted(() => {
           class="mb-4 flex items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-medium text-indigo-800"
         >
           <span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"></span>
-          <span>{{ statusMessage || 'Processing invoice...' }}</span>
+          <span>{{ statusMessage || t('status.processingDefault') }}</span>
         </div>
 
         <div class="grid grid-cols-5 gap-2">
@@ -641,7 +649,7 @@ onUnmounted(() => {
             >
               ✓
             </span>
-            <span>{{ st.label }}</span>
+            <span>{{ t('stage.' + st.key) }}</span>
           </div>
         </div>
       </section>
@@ -650,14 +658,14 @@ onUnmounted(() => {
       <section v-if="active" class="grid gap-6 lg:grid-cols-2">
         <!-- Left: Invoice Preview -->
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <h3 class="mb-3 text-sm font-semibold text-slate-900">Invoice Document</h3>
+          <h3 class="mb-3 text-sm font-semibold text-slate-900">{{ t('invoice.document') }}</h3>
           <div class="flex min-h-[420px] items-center justify-center overflow-hidden rounded-lg bg-slate-100">
             <iframe v-if="isPdf" :src="previewUrl" class="h-[520px] w-full" />
             <img
               v-else
               :src="previewUrl"
               :alt="active.filename"
-              title="Click to view full size"
+              :title="t('invoice.clickFull')"
               class="max-h-[520px] w-auto cursor-zoom-in object-contain transition hover:opacity-95"
               @click="showImageModal = true"
             />
@@ -672,10 +680,10 @@ onUnmounted(() => {
             class="rounded-xl border border-amber-300 bg-amber-50 p-4"
           >
             <h3 class="text-sm font-semibold text-amber-900">
-              Human Confirmation Required (Low OCR Confidence &lt; 0.85)
+              {{ t('review.requiredTitle') }}
             </h3>
             <p class="mt-1 text-xs text-amber-800">
-              Please verify the highlighted fields before continuing to compliance rule checks.
+              {{ t('review.requiredHint') }}
             </p>
           </div>
 
@@ -684,7 +692,7 @@ onUnmounted(() => {
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-sm font-semibold text-slate-900">
-                  Extracted Fields (Multimodal OCR)
+                  {{ t('fields.title') }}
                 </h3>
                 <span
                   v-if="reviewFields?.country || active.ocr_result?.fields?.country"
@@ -696,7 +704,7 @@ onUnmounted(() => {
                   v-if="detectedInvoices.length > 1"
                   class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700"
                 >
-                  {{ detectedInvoices.length }} invoices detected
+                  {{ t('fields.invoicesDetected', { count: detectedInvoices.length }) }}
                 </span>
               </div>
               <span v-if="active.ocr_result?.model" class="text-[11px] text-slate-500">
@@ -720,7 +728,7 @@ onUnmounted(() => {
                 @click="selectSubInvoice(idx)"
               >
                 <span v-if="confirmedSubIndices.includes(idx)" class="font-bold">✓</span>
-                <span>Invoice #{{ idx + 1 }}</span>
+                <span>{{ t('fields.invoiceN', { n: idx + 1 }) }}</span>
                 <span v-if="sub.fields?.invoice_number" class="text-slate-400">
                   ({{ sub.fields.invoice_number }})
                 </span>
@@ -732,13 +740,13 @@ onUnmounted(() => {
                 <div class="flex items-center justify-between gap-1">
                   <label class="flex items-center gap-1 text-[11px] font-medium uppercase text-slate-500">
                     <span>{{ field.label }}</span>
-                    <span v-if="field.required" class="text-rose-500" title="Required">*</span>
+                    <span v-if="field.required" class="text-rose-500" :title="t('fields.requiredTitle')">*</span>
                     <span
                       v-else
                       class="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-normal normal-case text-slate-500"
-                      :title="field.hint || 'Optional / conditional'"
+                      :title="field.hint || t('fields.optionalTitle')"
                     >
-                      Optional
+                      {{ t('fields.optional') }}
                     </span>
                   </label>
                   <span
@@ -773,7 +781,7 @@ onUnmounted(() => {
             <div v-if="active.status === 'blocked'" class="mt-4 flex gap-2">
               <input
                 v-model="reviewNote"
-                placeholder="Optional edit note before re-validation..."
+                :placeholder="t('fields.editNote')"
                 class="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
               />
               <button
@@ -783,10 +791,10 @@ onUnmounted(() => {
               >
                 {{
                   !isMultiInvoice
-                    ? 'Re-validate & Submit'
+                    ? t('btn.revalidateSubmit')
                     : allSubConfirmed || confirmedSubIndices.length === detectedInvoices.length - 1
-                      ? `Re-validate All (${detectedInvoices.length}) & Submit`
-                      : `Confirm Invoice #${selectedSubIndex + 1} & Next`
+                      ? t('btn.revalidateAll', { count: detectedInvoices.length })
+                      : t('btn.confirmInvoiceNext', { n: selectedSubIndex + 1 })
                 }}
               </button>
             </div>
@@ -794,7 +802,7 @@ onUnmounted(() => {
             <div v-if="active.status === 'awaiting_review'" class="mt-4 flex gap-2">
               <input
                 v-model="reviewNote"
-                placeholder="Optional reviewer note..."
+                :placeholder="t('fields.reviewerNote')"
                 class="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs"
               />
               <button
@@ -804,10 +812,10 @@ onUnmounted(() => {
               >
                 {{
                   !isMultiInvoice
-                    ? 'Confirm & Continue'
+                    ? t('btn.confirmContinue')
                     : allSubConfirmed || confirmedSubIndices.length === detectedInvoices.length - 1
-                      ? `Confirm All (${detectedInvoices.length}) & Continue`
-                      : `Confirm Invoice #${selectedSubIndex + 1} & Next`
+                      ? t('btn.confirmAll', { count: detectedInvoices.length })
+                      : t('btn.confirmInvoiceNext', { n: selectedSubIndex + 1 })
                 }}
               </button>
             </div>
@@ -831,8 +839,8 @@ onUnmounted(() => {
             <h3 class="text-sm font-semibold">
               {{
                 active.validation_result.passed
-                  ? 'Compliance Passed'
-                  : 'Intercepted — Not Sent to Tax Authority'
+                  ? t('comp.passed')
+                  : t('comp.failed')
               }}
             </h3>
             <span class="text-[11px] text-slate-500">
@@ -844,11 +852,11 @@ onUnmounted(() => {
             v-if="active.validation_result.discrepancy"
             class="mb-3 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs text-rose-800"
           >
-            Expected total
+            {{ t('comp.expectedTotal') }}
             <strong>{{ active.validation_result.discrepancy.expected_total.toFixed(2) }}</strong>
-            vs actual
+            {{ t('comp.vsActual') }}
             <strong>{{ active.validation_result.discrepancy.actual_total.toFixed(2) }}</strong>
-            (difference:
+            {{ t('comp.difference') }}
             <strong>{{ active.validation_result.discrepancy.difference.toFixed(2) }}</strong>)
           </div>
 
@@ -864,12 +872,12 @@ onUnmounted(() => {
                   class="font-semibold"
                   :class="r.passed ? 'text-emerald-600' : 'text-rose-600'"
                 >
-                  {{ r.passed ? 'PASS' : 'FAIL' }}
+                  {{ r.passed ? t('comp.pass') : t('comp.fail') }}
                 </span>
               </div>
               <p class="mt-0.5 text-slate-600">{{ r.message }}</p>
               <p v-if="r.suggestion" class="mt-1 font-medium text-indigo-700">
-                Fix: {{ r.suggestion }}
+                {{ t('comp.fix') }} {{ r.suggestion }}
               </p>
             </li>
           </ul>
@@ -879,18 +887,18 @@ onUnmounted(() => {
           v-if="active.tax_receipt"
           class="rounded-xl border border-emerald-300 bg-emerald-50 p-5"
         >
-          <h3 class="text-sm font-semibold text-emerald-900">Tax Authority UIN Receipt</h3>
+          <h3 class="text-sm font-semibold text-emerald-900">{{ t('receipt.title') }}</h3>
           <dl class="mt-2 grid grid-cols-2 gap-2 text-xs md:grid-cols-4">
             <div>
               <dt class="text-emerald-700">UIN</dt>
               <dd class="font-mono font-semibold text-emerald-950">{{ active.tax_receipt.uin }}</dd>
             </div>
             <div>
-              <dt class="text-emerald-700">Channel</dt>
+              <dt class="text-emerald-700">{{ t('receipt.channel') }}</dt>
               <dd class="font-medium text-emerald-950">{{ active.tax_receipt.channel }}</dd>
             </div>
             <div class="col-span-2">
-              <dt class="text-emerald-700">Receipt Hash</dt>
+              <dt class="text-emerald-700">{{ t('receipt.hash') }}</dt>
               <dd class="truncate font-mono text-[11px] text-emerald-900">
                 {{ active.tax_receipt.receipt_hash }}
               </dd>
@@ -901,16 +909,16 @@ onUnmounted(() => {
 
       <!-- Audit History Table -->
       <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <h2 class="mb-3 text-sm font-semibold text-slate-900">Processed Invoices &amp; Audit Trail</h2>
+        <h2 class="mb-3 text-sm font-semibold text-slate-900">{{ t('audit.title') }}</h2>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-slate-200 text-slate-500">
               <tr>
-                <th class="pb-2 font-medium">File</th>
-                <th class="pb-2 font-medium">Invoice No.</th>
-                <th class="pb-2 font-medium">Total</th>
-                <th class="pb-2 font-medium">Status</th>
-                <th class="pb-2 font-medium">UIN</th>
+                <th class="pb-2 font-medium">{{ t('audit.file') }}</th>
+                <th class="pb-2 font-medium">{{ t('audit.invoiceNo') }}</th>
+                <th class="pb-2 font-medium">{{ t('audit.total') }}</th>
+                <th class="pb-2 font-medium">{{ t('audit.status') }}</th>
+                <th class="pb-2 font-medium">{{ t('audit.uin') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -930,14 +938,14 @@ onUnmounted(() => {
                     class="rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase"
                     :class="statusBadge(inv.status)"
                   >
-                    {{ inv.status.replace('_', ' ') }}
+                    {{ statusLabel(inv.status) }}
                   </span>
                 </td>
                 <td class="py-2 font-mono text-[11px] text-emerald-700">{{ inv.uin || '-' }}</td>
               </tr>
               <tr v-if="invoices.length === 0">
                 <td colspan="5" class="py-6 text-center text-slate-400">
-                  No invoices processed yet. Upload a file or click a demo sample above.
+                  {{ t('audit.empty') }}
                 </td>
               </tr>
             </tbody>
@@ -973,14 +981,14 @@ onUnmounted(() => {
             rel="noopener"
             class="rounded-md bg-white/10 px-3 py-1.5 hover:bg-white/20"
           >
-            Open in New Tab
+            {{ t('modal.openNewTab') }}
           </a>
           <button
             type="button"
             class="rounded-md bg-white/10 px-3 py-1.5 hover:bg-white/20"
             @click="showImageModal = false"
           >
-            Close
+            {{ t('modal.close') }}
           </button>
         </div>
       </div>

@@ -34,6 +34,10 @@ output "rds_host" {
   value = var.enable_rds ? huaweicloud_rds_instance.postgres[0].private_ips[0] : ""
 }
 
+output "rds_instance_id" {
+  value = var.enable_rds ? huaweicloud_rds_instance.postgres[0].id : ""
+}
+
 output "rds_port" {
   value = var.enable_rds ? 5432 : 0
 }

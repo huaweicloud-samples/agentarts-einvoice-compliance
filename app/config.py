@@ -53,12 +53,29 @@ class Settings:
         "OBS_SK", os.getenv("HW_SECRET_KEY", os.getenv("HUAWEICLOUD_SDK_SK", ""))
     )
 
+    # IAM AK/SK (shared with Terraform / OBS) — used to SigV4-sign AgentArts gateway calls.
+    # In the gateway (`authorizer_type=iam`) path, the runtime signs requests with these.
+    HW_ACCESS_KEY: str = os.getenv(
+        "HW_ACCESS_KEY", os.getenv("HUAWEICLOUD_SDK_AK", os.getenv("CLOUD_SDK_AK", ""))
+    )
+    HW_SECRET_KEY: str = os.getenv(
+        "HW_SECRET_KEY", os.getenv("HUAWEICLOUD_SDK_SK", os.getenv("CLOUD_SDK_SK", ""))
+    )
+
     # AgentArts Settings
     AGENTARTS_REGION: str = os.getenv("AGENTARTS_REGION", "cn-southwest-2")
     AGENTARTS_GATEWAY_NAME: str = os.getenv(
         "AGENTARTS_GATEWAY_NAME", "aa-einvoice-gateway"
     )
     AGENTARTS_GATEWAY_URL: str = os.getenv("AGENTARTS_GATEWAY_URL", "")
+    # MCP invocation details for the IAM-signed gateway `tools/call`
+    AGENTARTS_GATEWAY_SUBMIT_TOOL: str = os.getenv(
+        "AGENTARTS_GATEWAY_SUBMIT_TOOL", "submitEinvoice"
+    )
+    AGENTARTS_MCP_SESSION_ID: str = os.getenv("AGENTARTS_MCP_SESSION_ID", "")
+    AGENTARTS_MCP_PROTOCOL_VERSION: str = os.getenv(
+        "AGENTARTS_MCP_PROTOCOL_VERSION", "2025-03-26"
+    )
 
     # Mock Tax Service
     TAX_GATEWAY_MODE: str = os.getenv("TAX_GATEWAY_MODE", "direct")

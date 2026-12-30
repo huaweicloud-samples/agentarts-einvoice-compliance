@@ -20,9 +20,9 @@ An e-Invoice compliance pipeline demo built with **FastAPI + a fixed LangGraph w
   | R04  | Tax Rate Sanity Check        | Ensures the effective tax rate falls within the 0%–25% range                                          |
   | R05  | Duplicate Invoice Detection  | Compares against previously submitted invoice numbers to block duplicates                             |
 
-- **Non-chat compliance workbench**: Original image/PDF preview, one-click sample demos, live pipeline progress, OCR confidence badges, violation discrepancy and fix suggestions, manual confirmation / field editing for re-validation, UIN receipt card, and an audit event timeline.
+- **Non-chat compliance workbench**: Original image/PDF preview, one-click sample demos, live pipeline progress, OCR confidence badges, violation discrepancy and fix suggestions, manual confirmation / field editing for re-validation, UIN receipt card, and an audit event timeline. The UI is bilingual (English / 简体中文) with an in-app language switch, and health/status is loaded on demand (no continuous health polling).
 - **Audit & storage**: Original files and JSON compliance reports are archived to local `storage/` and automatically mirrored to a private OBS bucket when configured. Every run records `AuditEvent` audit trails.
-- **Pay-per-use cloud deployment**: Terraform defaults to `region = "cn-southwest-2"` and `enable_rds = true`, provisioning VPC/subnet/security group, a private OBS bucket, ECS (cloud-init deploying `mock-tax` on `:8005` behind Nginx + certbot HTTPS), RDS PostgreSQL, and a NAT gateway for AgentArts Runtime VPC egress. Scripts register the AgentArts MCP Gateway/OpenAPI target and VPC ingress; the AgentArts Runtime itself is deployed with the AgentArts SDK CLI.
+- **Pay-per-use cloud deployment**: Terraform defaults to `region = "cn-southwest-2"` and `enable_rds = true`, provisioning VPC/subnet/security group, a private OBS bucket, ECS (cloud-init deploying `mock-tax` on `:8005` behind Nginx + certbot HTTPS), RDS PostgreSQL, and a NAT gateway for AgentArts Runtime VPC egress. Scripts register the AgentArts MCP Gateway/OpenAPI target; `deploy.sh` also builds and deploys the AgentArts Runtime via the AgentArts SDK, and the Runtime reaches RDS over the VPC private network (no VPC Ingress is created).
 
 ## Architecture & Workflow
 
@@ -107,7 +107,7 @@ See `.env.example` for the full template. Main settings:
 | Vision    | `VISION_MODEL_MAX_TOKENS` / `OCR_CONFIDENCE_THRESHOLD`                   | `32768` / `0.85`                                                        |
 | Storage   | `STORAGE_DIR`                                                            | `storage` (local fallback directory)                                    |
 | Storage   | `OBS_ENDPOINT` / `OBS_BUCKET` / `OBS_AK` / `OBS_SK`                      | OBS sync enabled when all are configured                                |
-| AgentArts | `AGENTARTS_REGION` / `AGENTARTS_GATEWAY_NAME` / `AGENTARTS_GATEWAY_URL` / `AGENTARTS_INGRESS_NAME` | `cn-southwest-2` / `aa-einvoice-gateway` / `aa-einvoice-ingress`                                |
+| AgentArts | `AGENTARTS_REGION` / `AGENTARTS_GATEWAY_NAME` / `AGENTARTS_GATEWAY_URL` | `cn-southwest-2` / `aa-einvoice-gateway` / (empty)                                              |
 | Runtime   | `AGENTARTS_RUNTIME_BASE_URL` / `AGENTARTS_RUNTIME_NAME` / `AGENTARTS_RUNTIME_API_KEY` | AgentArts runtime access gateway / `aa-einvoice-compliance` / API Key for local proxy             |
 | Tax       | `TAX_GATEWAY_MODE`                                                       | `direct` (call `MOCK_TAX_URL`) or `gateway` (via AgentArts MCP Gateway) |
 | Tax       | `MOCK_TAX_URL`                                                           | `http://127.0.0.1:8005`                                                 |
@@ -144,15 +144,18 @@ export HUAWEICLOUD_SDK_AK="your-ak"
 export HUAWEICLOUD_SDK_SK="your-sk"
 export HUAWEICLOUD_SDK_REGION="cn-southwest-2"
 
-# Deploy VPC/OBS/ECS mock-tax/RDS + NAT + register AgentArts MCP Gateway target and VPC Ingress
+# Deploy VPC/OBS/ECS mock-tax/RDS + NAT, register the AgentArts MCP Gateway
+# target, then build/push the runtime image and create the AgentArts Runtime
 ./scripts/deploy.sh
 ./scripts/start_cloud_frontend.sh   # local frontend against cloud runtime (API Key)
 
 # Outputs are written to .env.cloud (OBS, MOCK_TAX_URL, RDS_HOST, etc.)
 
-# Clean up in reverse order: delete AgentArts Runtime versions/gateway target/gateway/VPC Ingress, then destroy Terraform resources (including NAT)
+# Clean up in reverse order: delete AgentArts Runtime/gateway/target, destroy Terraform resources (including NAT), then remove leftover local files (.env.cloud, .agentarts_config.yaml, terraform state/logs)
 ./scripts/destroy.sh
 ```
+
+`destroy.sh` also removes leftover local files produced by the deployment: `.env.cloud`, `.agentarts_config.yaml` (contains secrets), the Terraform state files, and `logs/terraform-*` (init/plan/apply/destroy logs and saved plans). For a deeper clean, pass `CLEAN_LOGS=1` (all of `logs/`), `CLEAN_STORAGE=1` (local `storage/` data), and/or `CLEAN_FRONTEND_DIST=1` (`frontend/dist/`).
 
 Terraform variables (`infra/terraform/variables.tf` / `terraform.tfvars.example`):
 
@@ -161,7 +164,7 @@ Terraform variables (`infra/terraform/variables.tf` / `terraform.tfvars.example`
 - `ecs_flavor_id` (default `s6.medium.2`), `ecs_image_name` (default `Ubuntu 22.04 server 64bit`)
 - `mock_tax_source_b64` (injected automatically by `deploy.sh`)
 
-`deploy.sh` passes the Terraform VPC/subnet IDs to `scripts/setup_agentarts.py`, which creates the `aa-einvoice-ingress` AgentArts ingress (VPC inbound network with public access enabled for local debugging and VPC access) bound to that subnet. AgentArts Runtime can then resolve its private zone domain from inside the VPC. The calling identity needs `agentarts::createCoreIngress`, `agentarts::listCoreIngresses`, etc.
+`scripts/setup_agentarts.py` only registers the AgentArts MCP Gateway / Mock Tax OpenAPI target; it no longer creates an AgentArts VPC Ingress. The runtime reaches RDS over the VPC private network using its own `network_config` (same VPC/subnet/security group) together with the RDS security-group rule that allows tcp/5432 from the VPC CIDR (`infra/terraform/main.tf`, `allow_pg_vpc`). A VPC Ingress is only needed for inbound access to the runtime from other VPC services, which this demo does not require.
 
 The Mock Tax ECS is exposed through Nginx + certbot as `https://<public-ip>` (ports 80/443), because AgentArts OpenAPI targets require a single static HTTPS `servers` URL. It uses Let's Encrypt short-lived IP address certificates (Certbot >= 5.4, renewed daily), so no domain name or ICP filing is required. `setup_agentarts.py` also down-converts FastAPI OpenAPI 3.1 output to 3.0.3 and gives every operation a short unique `operationId`.
 
@@ -169,26 +172,50 @@ The Mock Tax ECS is exposed through Nginx + certbot as `https://<public-ip>` (po
 
 Terraform also creates the runtime outbound network path: EIP + NAT gateway + SNAT rule + default route (`0.0.0.0/0 -> NAT`), so an AgentArts Runtime in this VPC can reach ModelArts MaaS and the Mock Tax HTTPS endpoint.
 
-The runtime is deployed separately with the AgentArts SDK CLI. `.agentarts_config.yaml` is intentionally gitignored because it contains secrets. Its key settings are:
+`./scripts/deploy.sh` now deploys the runtime automatically as its final step (no separate manual `agentarts launch` needed):
 
-- `platform: linux/arm64`, `arch: arm64`
+1. `scripts/gen_agentarts_config.py` regenerates `.agentarts_config.yaml` from the *current* `terraform output` + `.env.cloud` + `.env` (VPC/subnet/security group, RDS host, OBS bucket, Mock Tax URL). This keeps the runtime wired to the resources Terraform just created. The file is gitignored because it contains secrets (DB password, API key).
+2. `agentarts launch` builds the runtime image, pushes it to SWR, and creates/updates the `aa-einvoice-compliance` runtime.
+
+Key `.agentarts_config.yaml` settings:
+
 - `invoke_config.port: 8080`, `url_match_type: PREFIX_MATCH`
-- `network_config: VPC` (same VPC/subnet/security group as Terraform)
-- `identity_configuration: API_KEY`
+- `network_config: VPC` (same VPC/subnet/security group as Terraform) — this is what gives the runtime intranet access to RDS; `POSTGRES_HOST` = `terraform output rds_host`, `POSTGRES_DB` = `einvoice` (deploy.sh creates this DB owned by `root`, since the RDS-default `postgres` DB is owned by `rdsAdmin` and PostgreSQL 15 blocks table creation in its `public` schema), and the RDS security group allows tcp/5432 from the VPC CIDR
+- `identity_configuration: API_KEY` (key = `AGENTARTS_RUNTIME_API_KEY` from `.env`)
 - environment variables from `.env` (`POSTGRES_*`, `OBS_*`, `VISION_MODEL_*`, `MOCK_TAX_URL=https://<EIP>`)
+
+Runtime-deploy knobs (environment variables for `deploy.sh`):
+
+- `DEPLOY_RUNTIME=0` — skip the runtime deploy step (infra + gateway only).
+- `RUNTIME_ARCH=x86_64|arm64` — target arch for the image. Defaults to the build host arch (native, fast, no QEMU). Both are supported by the AgentArts backend.
+- `RUNTIME_SKIP_BUILD=1` — reuse the image already referenced by `runtime.artifact_source.url` (requires it to be set) instead of rebuilding.
+
+Manual equivalent (if you edit the runtime config by hand):
 
 ```bash
 source .env
-export HUAWEICLOUD_SDK_AK=...
-export HUAWEICLOUD_SDK_SK=...
-export DOCKER_DEFAULT_PLATFORM=linux/arm64
-export BUILDKIT_USE_OCI_MEDIA_TYPES=0   # Docker 27+ with SWR basic
-uv run agentarts launch --description "e-Invoice Compliance Pipeline runtime"
+export HUAWEICLOUD_SDK_AK=... HUAWEICLOUD_SDK_SK=...
+python scripts/gen_agentarts_config.py            # (re)derive config from current infra
+export DOCKER_DEFAULT_PLATFORM=linux/amd64        # match RUNTIME_ARCH
+export BUILDKIT_USE_OCI_MEDIA_TYPES=0             # Docker 27+ with SWR basic
+uv run agentarts launch --agent aa-einvoice-compliance --description "e-Invoice Compliance Pipeline runtime"
 ```
 
-This builds/pushes the ARM64 image to SWR and creates/updates the `aa-einvoice-compliance` runtime. Use `agentarts invoke ... --bearer-token <API_KEY>` to test it.
+Use `agentarts invoke ... --bearer-token <API_KEY>` to test the runtime, or check `curl -s $AGENTARTS_RUNTIME_BASE_URL/runtimes/aa-einvoice-compliance/invocations/api/health -H "Authorization: Bearer $AGENTARTS_RUNTIME_API_KEY"`.
 
-> Important: if `runtime.artifact_source.url` is non-null, `agentarts launch` reuses that image and skips rebuilding. Set it to `null` when you need to rebuild after application code changes.
+> Important: if `runtime.artifact_source.url` is non-null, `agentarts launch` reuses that image and skips rebuilding. `scripts/gen_agentarts_config.py` writes `null` so each `deploy.sh` rebuilds from the current source.
+
+> After deploying a new runtime **version**, restart `./scripts/start_cloud_frontend.sh` so the local proxy creates a fresh session bound to the new version. An old proxy session can stay pinned to the previous runtime version (e.g. still `direct` after switching to `gateway`), which shows up as an unexpected `channel` (such as `direct-http`).
+
+### Calling the gateway target (IAM auth)
+
+The MCP Gateway is created with `authorizer_type=iam`. `scripts/gen_agentarts_config.py` injects `TAX_GATEWAY_MODE=gateway`, the discovered `AGENTARTS_GATEWAY_URL` (the gateway MCP endpoint `https://<gw>-defaultgw-…/mcp`), and `AGENTARTS_MCP_PROTOCOL_VERSION=2025-03-26` into the runtime, so tax submissions go through the gateway target by default (set `CLOUD_TAX_GATEWAY_MODE=direct` to bypass). Provide IAM `HW_ACCESS_KEY`/`HW_SECRET_KEY` (the runtime falls back to `OBS_AK`/`OBS_SK`).
+
+`app/services/tax_client.py` follows the real AgentArts MCP gateway contract:
+
+- **V11-HMAC-SHA256** signing (from `agentarts.sdk.utils.signer_v11`), with the `host` and `x-sdk-content-sha256: UNSIGNED-PAYLOAD` headers included in the signature. (The older V4 `SDK-HMAC-SHA256` signer is rejected by the gateway with `401 Authentication failed`.)
+- MCP `initialize` handshake (protocol `2025-03-26`) to obtain an `mcp-session-id`, then `tools/list` to discover the target-prefixed tool `<gateway-target>_submitEinvoice`, then `tools/call` with `arguments={"body": <payload>}`.
+- The audit event's `channel` is reported as `agentarts-mcp-gateway`, which is how you confirm the submission actually traversed the gateway target.
 
 ## Cloud Deployment Cost Estimate
 
