@@ -1,0 +1,4 @@
+region       = "cn-southwest-2"
+enable_rds   = true
+ecs_flavor_id = "s6.medium.2"
+rds_password = "ChangeMe_Einvoice2026!"

@@ -1,0 +1,55 @@
+{
+	auto_https off
+	admin off
+}
+
+:{$PORT:8080} {
+	log {
+		output stdout
+		format console
+	}
+
+	@root_post {
+		path /
+		method POST
+	}
+	handle @root_post {
+		reverse_proxy 127.0.0.1:8123 {
+			flush_interval -1
+		}
+	}
+
+	handle /invocations* {
+		reverse_proxy 127.0.0.1:8123 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8123 {
+			flush_interval -1
+		}
+	}
+
+	handle /ping {
+		reverse_proxy 127.0.0.1:8123
+	}
+
+	handle /docs* {
+		reverse_proxy 127.0.0.1:8123
+	}
+
+	handle /redoc* {
+		reverse_proxy 127.0.0.1:8123
+	}
+
+	handle /openapi.json {
+		reverse_proxy 127.0.0.1:8123
+	}
+
+	handle {
+		root * /app/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
